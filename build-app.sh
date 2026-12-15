@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EPK数据库 —— 构建 macOS 发行版（EPK数据库.app.zip）。
+# EPK数据库 —— 构建 macOS 发行版（EPK-database.app.zip）。
 #
 # 用法：
 #     ./build-app.sh                  # 构建 + 打包 + 自检
@@ -7,7 +7,7 @@
 #     ./build-app.sh --no-launch      # 自检时跳过「全新机器启动一次」
 #     SRC_REF=v1.0.0 ./build-app.sh   # 构建别的版本
 #
-# 产出：仓库根的 EPK数据库.app.zip（app + 「安装模型.command」）
+# 产出：仓库根的 EPK-database.app.zip（app + 「安装模型.command」）
 #
 # ⚠️ **为什么一定要从「公开仓」构建，不能从开发仓构建** ——
 #    开发仓在 /Volumes/ 上，代码注释里有本机路径（/Users/<用户名>/…）。
@@ -30,7 +30,7 @@ REPO_DIR="$(pwd -P)"   # ⚠️ 第 2 步会 cd 到别处 —— 先记住自己
 
 SRC_REPO="${SRC_REPO:-https://github.com/ZaneJin/EPK-media-search-open.git}"
 SRC_REF="${SRC_REF:-v1.0.0}"
-OUT_ZIP="$PWD/EPK数据库.app.zip"
+OUT_ZIP="$PWD/EPK-database.app.zip"
 DO_LAUNCH=1
 CHECK_ONLY=0
 
@@ -136,7 +136,7 @@ for r,_d,fs in os.walk(sys.argv[1]):
         try: t+=os.path.getsize(os.path.join(r,n))
         except OSError: pass
 print(f'{t/1024/1024:.0f}')" "$STAGE/EPK数据库.app")
-  info "产物：EPK数据库.app.zip（$(du -k "$OUT_ZIP" | cut -f1) KB，app 真实 ${REAL_MB} MB）"
+  info "产物：EPK-database.app.zip（$(du -k "$OUT_ZIP" | cut -f1) KB，app 真实 ${REAL_MB} MB）"
   info "sha256：$(shasum -a 256 "$OUT_ZIP" | cut -d' ' -f1)"
 else
   say "（--check-only）只自检现有的 zip"
@@ -241,5 +241,5 @@ else
   info "○ 跳过了「全新机器启动一次」"
 fi
 
-say "✅ 好了：EPK数据库.app.zip"
+say "✅ 好了：EPK-database.app.zip"
 info "上传它：仓库根 + Release 附件（各一份）"

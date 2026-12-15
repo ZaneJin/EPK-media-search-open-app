@@ -27,15 +27,26 @@
 
 ## 二、下载
 
-去 **[Releases](https://github.com/ZaneJin/EPK-media-search-open-app/releases)** 下 `EPK数据库.app.zip`（约 25 MB）。
+去 **[Releases](https://github.com/ZaneJin/EPK-media-search-open-app/releases)** 下这两个文件：
 
-仓库根目录里也有一份同样的文件，两边下哪个都行。
+| 文件 | 大小 | 什么时候要 |
+|---|---|---|
+| `EPK-database.app.zip` | 约 24 MB | **必须** —— 里面是 app 和「安装模型.command」 |
+| `install-models.command` | 5 KB | 可选 —— 单独一份「安装模型.command」，不想下整个 zip 时用 |
+
+仓库根目录里也有 `EPK-database.app.zip`，两边下哪个都行。
+
+> **为什么 Release 上的文件名是英文的？**
+> GitHub 的附件上传接口不接受中文文件名 —— 传中文会被它悄悄改名成
+> `default.xxx`（percent-encoding）或直接报 422（原始 UTF-8）。
+> 所以 zip 在仓库里叫 `EPK-database.app.zip`；
+> 但**解压出来的东西还是中文的**：`EPK数据库.app` 和 `安装模型.command`。
 
 ---
 
 ## 三、安装（3 步）
 
-1. **解压** —— 双击 `EPK数据库.app.zip`，Finder 会展开成两个东西：
+1. **解压** —— 双击 `EPK-database.app.zip`，Finder 会展开成两个东西：
 
    ```
    EPK数据库.app          ← 应用程序本体
@@ -118,6 +129,7 @@ app 打开是个空界面，得先告诉它「你的素材在哪儿」。点顶�
 ## 六、装模型（看画面 / 搜台词 / 搜人物）
 
 解压出来的 **`安装模型.command`**，双击就行。
+（单独从 Release 下的话，文件名叫 `install-models.command`，是同一个东西。）
 
 它会：
 
@@ -214,7 +226,7 @@ Intel Mac 上的两个选择：
 ./build-app.sh          # 从公开仓的干净源码构建 + 打包 + 自检
 ```
 
-产出 `EPK数据库.app.zip`（含 app 和「安装模型.command」）。
+产出 `EPK-database.app.zip`（含 app 和「安装模型.command」）。
 
 - 脚本会做 5 项自检：没有本机路径、签名有效、可执行位在、能在全新 HOME 上起来。
 - **为什么必须重新签名**：`build_app.sh` 在 PyInstaller 打包**之后**才改 `Info.plist`，

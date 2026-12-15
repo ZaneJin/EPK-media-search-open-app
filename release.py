@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""建 Release + 传附件（本机没有 gh CLI，走 API）。
+
+⚠️ 两条踩过的坑：
+  1. GitHub 的附件上传接口**不接受中文文件名** ——
+     percent-encoding → 它悄悄改名成 default.xxx；
+     原始 UTF-8 → 422。所以附件名一律用 ASCII。
+  2. 25 MB 的附件用 urllib 传会被**对端直接断开**
+     （RemoteDisconnected）。改用 curl。
+"""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+REPO = "ZaneJin/EPK-media-search-open-app"
+TAG = "v1.0.0"
+API = f"https://api.github.com/repos/{REPO}"
+ZIP = "EPK-database.app.zip"
+
+TOKEN = subprocess.run(
+    ["security", "find-internet-password", "-s", "github.com",
+     "-a", "x-access-token", "-w"],
+    capture_output=True, text=True).stdout.strip()
+if not TOKEN:
+    sys.exit("拿不到 token")
+
+
+def sha256_of(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for blk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(blk)
+    return h.hexdigest()
+
+
+def api(method, url, data=None):
+    hdr = {
+        "Authorization": f"Bearer {TOKEN}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "epk-release",
+    }
+    body = json.dumps(data).encode() if data is not None else None
+    if body is not None:
+        hdr["Content-Type"] = "application/json"
+    r = urllib.request.Request(url, data=body, headers=hdr, method=method)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(r, timeout=120) as resp:
+            raw = resp.read()
+            return resp.status, json.loads(raw or b"{}")
+    except urllib.error.HTTPError as e:
+        print(e.status, e.read().decode()[:800], file=sys.stderr)
+        raise
+
+
+def curl_upload(url, path, name):
+    """用 curl 传 —— urllib 传大文件会被对端断连。"""
+    url = f"{url}?name={urllib.parse.quote(name)}"
+    cmd = ["curl", "-sS", "--fail-with-body", "-X", "POST",
+           "-H", f"Authorization: Bearer {TOKEN}",
+           "-H", "Content-Type: application/octet-stream",
+           "--data-binary", f"@{path}", url]
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        print(p.stdout[:800], p.stderr[:800], file=sys.stderr)
+        raise SystemExit(f"上传 {name} 失败")
+    return json.loads(p.stdout)
+
+
+SHA = sha256_of(ZIP)
+print(f"{ZIP} sha256 = {SHA}")
+
+NOTES = f"""## EPK数据库 1.0.0（macOS app 版）
+
+**下载下来就是 app —— 不用装 Python，不用敲命令。**
+
+| 文件 | 说明 |
+|---|---|
+| `{ZIP}`（约 24 MB） | 解压得到 `EPK数据库.app` 和 `安装模型.command` |
+| `install-models.command` | 单独一份「安装模型.command」（不想下整个 zip 时用） |
+
+### 三步装好
+
+1. 双击 `{ZIP}` 解压
+2. 把 `EPK数据库.app` 拖进「应用程序」
+3. 双击打开
+
+### macOS 拦了一下？
+
+这个 app 是 ad-hoc 签名的，Gatekeeper 会拦 —— **这是预期的**。
+最省事的解法：**右键点 app → 打开 → 打开**（只有第一次需要）。
+或者终端里跑：`xattr -dr com.apple.quarantine "/Applications/EPK数据库.app"`
+
+### 哪些功能不用装东西
+
+- **搜文件名 / 搜路径** —— 装完就能用
+- **搜台词 / 看画面 / 搜人物** —— 要先跑一次「安装模型.command」（约 2.8 GB）
+
+装完不用改配置，程序默认就找 `~/Library/Application Support/MiniMedia/`。
+装完**把 app 退出重开一次**就生效。
+
+### 系统要求
+
+macOS 12 或更新，**Apple Silicon（M 系列）**。Intel Mac 请用
+[源码仓](https://github.com/ZaneJin/EPK-media-search-open)自己打包。
+
+### 校验
+
+```
+{ZIP}
+sha256  {SHA}
+```
+
+### 许可
+
+程序本体 AGPL-3.0（跟源码仓一致）。模型权重各有各的许可 ——
+**InsightFace buffalo_l 上游声明仅限非商业研究用途，商用要另行授权**，
+其余（SigLIP / YOLOE / Whisper / silero-vad）商用没问题。
+完整清单见仓库里的 MODEL_LICENSES.md。
+"""
+
+# 1. 同名的 release 先删掉重发
+try:
+    st, rel = api("GET", f"{API}/releases/tags/{TAG}")
+    print(f"删掉旧 release id={rel['id']}")
+    api("DELETE", f"{API}/releases/{rel['id']}")
+except urllib.error.HTTPError as e:
+    if e.code != 404:
+        raise
+
+# 2. 建 release
+st, rel = api("POST", f"{API}/releases", {
+    "tag_name": TAG,
+    "target_commitish": "main",
+    "name": "EPK数据库 1.0.0（macOS app 版）",
+    "body": NOTES,
+    "draft": False,
+    "prerelease": False,
+})
+print(f"release 建好了：{rel['html_url']}  id={rel['id']}")
+upload_url = rel["upload_url"].split("{")[0]
+
+# 3. 传附件（名字必须是 ASCII）
+for path, name in [
+    (ZIP, ZIP),
+    ("安装模型.command", "install-models.command"),
+]:
+    print(f"上传 {name}（{os.path.getsize(path)} 字节）…")
+    out = curl_upload(upload_url, path, name)
+    print(f"  → {out.get('name')}  {out.get('size')} 字节")
+    print(f"    {out.get('browser_download_url')}")
+
+print("\n完成 ✅")
