@@ -83,7 +83,7 @@ NOTES = f"""## EPK数据库 1.0.0（macOS app 版）
 
 | 文件 | 说明 |
 |---|---|
-| `{ZIP}`（约 24 MB） | 解压得到 `EPK数据库.app` 和 `安装模型.command` |
+| `{ZIP}`（约 {MB} MB） | 解压得到 `EPK数据库.app` 和 `安装模型.command` |
 | `install-models.command` | 单独一份「安装模型.command」（不想下整个 zip 时用） |
 
 ### 三步装好

@@ -31,7 +31,7 @@
 
 | 文件 | 大小 | 什么时候要 |
 |---|---|---|
-| `EPK-database.app.zip` | 约 24 MB | **必须** —— 里面是 app 和「安装模型.command」 |
+| `EPK-database.app.zip` | 约 22 MB | **必须** —— 里面是 app 和「安装模型.command」 |
 | `install-models.command` | 5 KB | 可选 —— 单独一份「安装模型.command」，不想下整个 zip 时用 |
 
 仓库根目录里也有 `EPK-database.app.zip`，两边下哪个都行。
