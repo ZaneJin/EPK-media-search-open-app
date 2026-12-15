@@ -1,0 +1,245 @@
+#!/usr/bin/env bash
+# EPK数据库 —— 构建 macOS 发行版（EPK数据库.app.zip）。
+#
+# 用法：
+#     ./build-app.sh                  # 构建 + 打包 + 自检
+#     ./build-app.sh --check-only     # 只自检已有的 zip（不重新构建）
+#     ./build-app.sh --no-launch      # 自检时跳过「全新机器启动一次」
+#     SRC_REF=v1.0.0 ./build-app.sh   # 构建别的版本
+#
+# 产出：仓库根的 EPK数据库.app.zip（app + 「安装模型.command」）
+#
+# ⚠️ **为什么一定要从「公开仓」构建，不能从开发仓构建** ——
+#    开发仓在 /Volumes/ 上，代码注释里有本机路径（/Users/<用户名>/…）。
+#    发行版里**一个字都不能带**，所以这里 clone 的是公开仓的干净源码。
+#
+# ⚠️ **为什么构建完要重新签名** ——
+#    build_app.sh 在 PyInstaller 打包**之后**用 PlistBuddy 改 Info.plist
+#    （版本号、权限说明），**改完没有重新签名** →
+#    签名和 plist 对不上，macOS 会认为这个 app 被篡改过：
+#        $ spctl -a -vvv EPK数据库.app
+#        ... invalid Info.plist (plist or signature have been modified)
+#    重新做一次 ad-hoc 签名就好（不需要开发者账号）。
+#
+# ⚠️ **bash 的坑**：`$VAR` 后面紧跟中文时，bash 会把多字节字符当成
+#    变量名的一部分（`$CODE（` 会去找一个叫 `CODE（` 的变量）→
+#    一律写 `${VAR}`。
+set -euo pipefail
+cd "$(dirname "$0")"
+REPO_DIR="$(pwd -P)"   # ⚠️ 第 2 步会 cd 到别处 —— 先记住自己在哪
+
+SRC_REPO="${SRC_REPO:-https://github.com/ZaneJin/EPK-media-search-open.git}"
+SRC_REF="${SRC_REF:-v1.0.0}"
+OUT_ZIP="$PWD/EPK数据库.app.zip"
+DO_LAUNCH=1
+CHECK_ONLY=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --no-launch)  DO_LAUNCH=0 ;;
+    --check-only) CHECK_ONLY=1 ;;
+    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "不认识的参数：${arg}（用 --help 看用法）"; exit 1 ;;
+  esac
+done
+
+say()  { printf '\n\033[1m%s\033[0m\n' "$*"; }
+info() { printf '  %s\n' "$*"; }
+warn() { printf '\033[33m  ⚠️  %s\033[0m\n' "$*"; }
+die()  { printf '\033[31m❌ %s\033[0m\n' "$*" >&2; exit 1; }
+
+# ⚠️ **要查的是「烤进去的个人路径」** ——
+#    不是所有出现「电影特辑」的地方都要拦：代码注释里的举例名、
+#    测试里用的临时目录名都没关系。真正要拦的是：
+#      · /Users/<具体用户名>/…   ← 别人的机器上会指错地方
+#      · /Volumes/<具体盘名>/…   ← 同上
+#    「/Users/」这种前缀不算（web/index.html 拿它缩短路径显示）。
+PERSONAL_RE='/Users/[A-Za-z0-9._-]+|/Volumes/示例盘|/Volumes/示例模型目录'
+scan_personal() {   # $1 = 目录
+  grep -rlE "$PERSONAL_RE" "$1" \
+    --include="*.py" --include="*.html" --include="*.sh" \
+    --include="*.json" --include="*.md" 2>/dev/null \
+    | grep -v "/tests/" || true
+}
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/epk-app-release.XXXXXX")"
+cleanup() { rm -rf "$WORK"; }
+trap cleanup EXIT
+
+# ══════════════════════════════════════════════════════════
+# 1. 取源码
+# ══════════════════════════════════════════════════════════
+if [ "$CHECK_ONLY" = "0" ]; then
+  say "1/4 取源码：${SRC_REPO} @ ${SRC_REF}"
+  git clone --quiet --depth 1 --branch "$SRC_REF" "$SRC_REPO" "$WORK/src" \
+    || die "克隆失败（tag ${SRC_REF} 存在吗？）"
+  SRC_SHA="$(git -C "$WORK/src" rev-parse HEAD)"
+  info "commit：${SRC_SHA:0:12}"
+  info "代码干净度自查："
+  HITS="$(scan_personal "$WORK/src" | head -5)"
+  if [ -n "$HITS" ]; then
+    printf '%s\n' "$HITS" | sed 's/^/  ❌ /'
+    die "源码里有本机路径 —— 不能拿它做发行版"
+  fi
+  info "✓ 源码里没有本机路径"
+
+  # ════════════════════════════════════════════════════════
+  # 2. 构建
+  # ════════════════════════════════════════════════════════
+  say "2/4 构建 .app（PyInstaller，几分钟）"
+  cd "$WORK/src"
+  ./setup.sh >"$WORK/setup.log" 2>&1 || {
+    tail -20 "$WORK/setup.log"; die "setup.sh 失败（完整日志：${WORK}/setup.log）"
+  }
+  info "✓ 主程序环境装好了"
+  ./build_app.sh >"$WORK/build.log" 2>&1 || {
+    tail -30 "$WORK/build.log"; die "build_app.sh 失败（完整日志：${WORK}/build.log）"
+  }
+  APP="$WORK/src/dist/EPK数据库.app"
+  [ -d "$APP" ] || die "没生成 .app"
+
+  # ════════════════════════════════════════════════════════
+  # 3. 重新签名 + 打包
+  # ════════════════════════════════════════════════════════
+  say "3/4 重新签名 + 打包"
+  # ⚠️ **这一步是整个脚本里最关键的** ——
+  #    build_app.sh 改完 Info.plist 之后没重新签名 →
+  #    macOS 认为 app 被篡改（invalid Info.plist）。
+  info "签名前：$(spctl -a -vvv "$APP" 2>&1 | head -1)"
+  codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || die "codesign 失败"
+  info "签名后：$(spctl -a -vvv "$APP" 2>&1 | head -1)"
+  # ⚠️ **「rejected」是正常的** —— ad-hoc 签名没有公证票，
+  #    macOS 就是会拦一下（README 里教了怎么绕过）。
+  #    真正要避免的是「invalid Info.plist」（签名和内容对不上）。
+  if spctl -a -vvv "$APP" 2>&1 | grep -q "invalid Info.plist"; then
+    die "签名和 Info.plist 还是对不上"
+  fi
+  info "✓ 签名自检通过"
+
+  # 打包：**app 和「安装模型.command」放同一个 zip** ——
+  # 这样用户只下一个文件就行，而且 zip 里的可执行位能保住
+  # （单独从网页下载 .command 文件会丢可执行位，双击没反应）。
+  # ⚠️ ditto 一次只能归档**一个**源，所以用「在暂存目录里归档 .」的办法：
+  #    ditto -c -k . out.zip  →  zip 根目录就是暂存目录里的东西。
+  STAGE="$WORK/stage"
+  mkdir -p "$STAGE"
+  ditto "$APP" "$STAGE/EPK数据库.app"
+  cp "$REPO_DIR/安装模型.command" "$STAGE/安装模型.command"
+  chmod 755 "$STAGE/安装模型.command"
+  rm -f "$OUT_ZIP"
+  ( cd "$STAGE" && ditto -c -k . "$OUT_ZIP" )
+  REAL_MB=$(python3 -c "
+import os,sys
+t=0
+for r,_d,fs in os.walk(sys.argv[1]):
+    for n in fs:
+        try: t+=os.path.getsize(os.path.join(r,n))
+        except OSError: pass
+print(f'{t/1024/1024:.0f}')" "$STAGE/EPK数据库.app")
+  info "产物：EPK数据库.app.zip（$(du -k "$OUT_ZIP" | cut -f1) KB，app 真实 ${REAL_MB} MB）"
+  info "sha256：$(shasum -a 256 "$OUT_ZIP" | cut -d' ' -f1)"
+else
+  say "（--check-only）只自检现有的 zip"
+  [ -f "$OUT_ZIP" ] || die "没有 ${OUT_ZIP} —— 先跑一次完整构建"
+fi
+
+# ══════════════════════════════════════════════════════════
+# 4. 自检
+# ══════════════════════════════════════════════════════════
+say "4/4 自检"
+CHECK="$WORK/check"
+mkdir -p "$CHECK"
+tar xzf "$OUT_ZIP" -C "$CHECK" 2>/dev/null || die "zip 解不开"
+EX="$CHECK/EPK数据库.app"
+CMD="$CHECK/安装模型.command"
+[ -d "$EX" ] || die "zip 里没有 EPK数据库.app"
+
+# 4.1 个人路径
+BAD="$(scan_personal "$EX" | head -5)"
+if [ -n "$BAD" ]; then
+  printf '%s\n' "$BAD" | sed 's/^/  ❌ /'
+  die "发行版里有本机路径 —— 不能发"
+fi
+# 二进制里也查一遍（编译后的 .pyc 和冻结代码同样会带进去）
+if grep -aqE "$PERSONAL_RE" "$EX/Contents/MacOS/EPK数据库" 2>/dev/null; then
+  die "二进制里有本机路径"
+fi
+info "✓ 没有本机路径（文本 + 二进制都查了）"
+
+# 4.2 签名
+codesign -v "$EX" 2>/dev/null || die "codesign -v 没过"
+info "✓ 签名自检通过"
+
+# 4.3 执行位
+NOTEXEC=""
+for f in "$EX/Contents/MacOS/EPK数据库" "$CMD"; do
+  [ -x "$f" ] || NOTEXEC="${NOTEXEC} ${f}"
+done
+if [ -n "$NOTEXEC" ]; then die "这些文件不可执行：${NOTEXEC}"; fi
+info "✓ 可执行位都在"
+
+# 4.4 全新机器启动一次（假 HOME）
+if [ "$DO_LAUNCH" = "1" ]; then
+  FAKE_HOME="$WORK/fakehome"
+  mkdir -p "$FAKE_HOME"
+  HOME="$FAKE_HOME" "$EX/Contents/MacOS/EPK数据库" >"$WORK/launch.log" 2>&1 &
+  APP_PID=$!
+  # ⚠️ **disown 一下** —— 不然最后 kill 它的时候，
+  #    bash 会打印一行 "Terminated: 15"（job control 的死亡通知），很难看。
+  disown "$APP_PID" 2>/dev/null || true
+  PORT=""
+  for _ in $(seq 1 90); do
+    # ⚠️ **按 PID 找端口，不能 grep 进程名** ——
+    #    冻结后的进程名是中文「EPK数据库」，grep "EPK" 匹配不到；
+    #    而且本机可能已经有别人的服务在 8848，认错端口会验到别人头上。
+    # ⚠️ **lsof 的 `-p` 和 `-i` 默认是「并集」** ——
+    #    `lsof -p PID -iTCP` = 「PID 的文件」 ∪ 「所有网络文件」，
+    #    结果里混进别人的进程 → 拿到的是别人的端口（实测取到 figma 的 44950，
+    #    页面返回 403，还以为 app 坏了）。必须加 `-a` 求交集。
+    # ⚠️ **末尾的 `|| true` 不能省** ——
+    #    `set -o pipefail` 下，app 还没绑端口时 grep 找不到东西 → 退出 1
+    #    → 整条管道返回 1 → `set -e` 当场把脚本毙了（还什么错都不报）。
+    PORT=$(lsof -nP -a -p "$APP_PID" -iTCP -sTCP:LISTEN 2>/dev/null \
+           | grep -oE '127\.0\.0\.1:[0-9]+' | head -1 | cut -d: -f2 || true)
+    if [ -z "$PORT" ]; then
+      # 兜底：**app 自己会在日志里报端口**（"页面：http://127.0.0.1:8848"）。
+      # 冷启动慢的时候 lsof 可能还没看到 socket，日志更早就有。
+      # ⚠️ 用 URL 里的端口，别去匹配中文「端口：」—— 那个依赖 locale。
+      PORT=$(grep -oE 'http://127\.0\.0\.1:[0-9]+' "$WORK/launch.log" 2>/dev/null \
+             | tail -1 | grep -oE '[0-9]+' | tail -1 || true)
+    fi
+    if [ -n "$PORT" ]; then break; fi
+    # 进程没了就别等了
+    if ! kill -0 "$APP_PID" 2>/dev/null; then
+      tail -20 "$WORK/launch.log"
+      die "app 进程中途退出了"
+    fi
+    sleep 1
+  done
+  if [ -z "$PORT" ]; then
+    kill "$APP_PID" 2>/dev/null || true
+    tail -20 "$WORK/launch.log"
+    die "全新机器上起不来"
+  fi
+  CODE=$(curl --noproxy '*' -sS --max-time 10 -o /dev/null -w "%{http_code}" \
+         "http://127.0.0.1:${PORT}/" 2>/dev/null || echo 000)
+  VER=$(curl --noproxy '*' -sS --max-time 10 "http://127.0.0.1:${PORT}/api/version" 2>/dev/null || echo "")
+  kill "$APP_PID" 2>/dev/null || true
+  # ⚠️ **只杀自己起的这个进程树** ——
+  #    8848 上可能有用户自己在用的服务，绝不能连锅端。
+  pkill -P "$APP_PID" 2>/dev/null || true
+  sleep 1
+  [ "$CODE" = "200" ] || die "首页返回 ${CODE}（不是 200）"
+  # ⚠️ **还得确认这是「我们的」app** —— 200 不一定是它回的
+  #    （万一端口认错了，一个别的服务也可能回 200）。
+  case "$VER" in
+    *EPK数据库*) : ;;
+    *) die "端口 ${PORT} 上回的不是 EPK数据库：${VER}" ;;
+  esac
+  info "✓ 全新机器上能起来：首页 200，${VER}"
+else
+  info "○ 跳过了「全新机器启动一次」"
+fi
+
+say "✅ 好了：EPK数据库.app.zip"
+info "上传它：仓库根 + Release 附件（各一份）"
