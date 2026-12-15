@@ -18,7 +18,7 @@
 
 | 项目 | 要求 |
 |---|---|
-| 系统 | **macOS 12 Monterey 或更新** |
+| 系统 | **macOS 11 Big Sur 或更新** |
 | 芯片 | **Apple Silicon（M 系列）** —— Intel Mac 用不了，见文末 |
 | 磁盘 | app 约 85 MB；想用「看画面 / 搜台词 / 搜人物」还要另外 10 GB |
 | 网络 | 只有装模型和查在线资源时需要 |
@@ -228,12 +228,18 @@ Intel Mac 上的两个选择：
 
 产出 `EPK-database.app.zip`（含 app 和「安装模型.command」）。
 
-- 脚本会做 5 项自检：没有本机路径、签名有效、可执行位在、能在全新 HOME 上起来。
+- 脚本会做 5 项自检：没有本机路径、签名有效、**打包进去的 Python 只要 macOS 11 以上**、
+  可执行位在、能在全新 HOME 上起来。
 - **为什么必须重新签名**：`build_app.sh` 在 PyInstaller 打包**之后**才改 `Info.plist`，
   改完没重新签名 → macOS 认为 app 被篡改（`invalid Info.plist`）。
   `build-app.sh` 补了这一步（ad-hoc 签名，不需要开发者账号）。
 - **为什么必须从公开仓构建**：开发仓在 `/Volumes/` 上，代码注释里有本机路径，
   发行版里一个字都不能带。
+- **为什么要单独准备一个 Python**：Homebrew 的 Python 是跟着当前 macOS 编的。
+  在 macOS 27 上装 python@3.12，装出来的是从源码编的（部署目标 macOS 27），
+  打进 app 就只有 macOS 27 能跑。脚本改成用 python.org 官方的
+  `python-3.12.10-macos11.pkg`（部署目标 macOS 11），
+  再用 `relocate_python.py` 把里面写死的绝对路径改成 `@rpath`。
 
 ---
 

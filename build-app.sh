@@ -67,6 +67,96 @@ cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
 
 # ══════════════════════════════════════════════════════════
+# 0. 准备一个「部署目标够低」的 Python
+# ══════════════════════════════════════════════════════════
+# ⚠️ **为什么不能直接用系统的 python3** ——
+#    Homebrew 的 Python 是**跟着当前 macOS 编的**：在 macOS 27 上装
+#    python@3.12，装出来的是**从源码编的**（bottle 只到 arm64_golden_gate
+#    = macOS 26），它的 LC_BUILD_VERSION 是 **minos 27.0**。
+#    这个 framework 会被原样打进 .app —— 于是一个「声明支持 macOS 11」
+#    的 app，实际上**只有 macOS 27 跑得起来**（dyld 会拒绝加载）。
+#    本机实测：/opt/homebrew/opt/python@3.12 → minos 27.0。
+#
+# ⚠️ **所以这里用 python.org 官方的 universal2 包** ——
+#    python-3.12.10-macos11.pkg 的部署目标是 **minos 11.0**
+#    （官方就是给 macOS 11+ 用的）。
+#    但它的 CLI 写死了 /Library/Frameworks/Python.framework/…，
+#    搬不到别处 → 所以要改 install name + 重新签名。
+#
+# ⚠️ **相对 rpath，不是绝对路径** ——
+#    改成 @loader_path/../../../../../../..（7 层：从 MacOS 往上到
+#    「装 Python.framework 的那个目录」）。相对路径在 .app 里不用改 ——
+#    打进去之后的层级结构跟构建时一模一样。
+prepare_python() {
+  local ROOT="$WORK/py"
+  local FW="$ROOT/root/Python.framework"
+  local DLIB="$FW/Versions/Current/Python"
+  local EXE="$FW/Versions/Current/Resources/Python.app/Contents/MacOS/Python"
+  local URL="https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg"
+
+  mkdir -p "$ROOT/root"
+  info "下载 python.org 的 3.12.10（macOS 11 起，45 MB）…"
+  curl -fsSL --http1.1 --retry 3 -o "$ROOT/py.pkg" "$URL" \
+    || { warn "下载失败 —— 退回系统 python3"; return 1; }
+  pkgutil --expand-full "$ROOT/py.pkg" "$ROOT/expanded" >/dev/null 2>&1 \
+    || { warn "解包失败 —— 退回系统 python3"; return 1; }
+  ditto "$ROOT/expanded/Python_Framework.pkg/Payload" "$FW" || return 1
+
+  # 改成可搬家的（@rpath）+ 重新签名
+  # ⚠️ **必须遍历整个 framework，不能只改一个文件** ——
+  #    · `Versions/3.12/bin/python3.12` 是**独立的可执行文件**（不是
+  #      指向 Python.app 的符号链接），它也链着 /Library/Frameworks/…；
+  #      只改 Python.app 里那个 → 跑 `python3.12` 还是找不到框架。
+  #    · `_ssl` / `_hashlib` 这些扩展模块链的是 `…/lib/libssl.3.dylib`
+  #      （也是绝对路径）→ 不改就没有 SSL，pip 直接罢工。
+  if ! python3 "$REPO_DIR/relocate_python.py" "$FW"; then
+    warn "改 install name 失败 —— 退回系统 python3"
+    return 1
+  fi
+
+  if ! "$FW/Versions/3.12/bin/python3.12" -V >/dev/null 2>&1; then
+    warn "搬好的 python 跑不起来 —— 退回系统 python3"
+    "$FW/Versions/3.12/bin/python3.12" -V 2>&1 | head -5
+    return 1
+  fi
+  # SSL 必须能用 —— 否则 venv 里 pip 装不了依赖
+  if ! "$FW/Versions/3.12/bin/python3.12" -c "import ssl" >/dev/null 2>&1; then
+    warn "搬好的 python 没有 SSL —— 退回系统 python3"
+    return 1
+  fi
+  # ⚠️ **还得有 CA 证书包** ——
+  #    python.org 的 Python 默认去 `<prefix>/etc/openssl/cert.pem` 找信任根。
+  #    装到系统里时是 `Install Certificates.command` 负责放的；
+  #    我们是「搬」过来的，没这一步 → pip 报
+  #    CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate。
+  # ⚠️ **证书包放在 framework 外面** ——
+  #    放进 framework 里会改掉它的 resource seal → 刚签好的签名就废了。
+  #    用 SSL_CERT_FILE 指过去就行。
+  local CERT
+  CERT="$(ls /opt/homebrew/lib/python3.15/site-packages/certifi/cacert.pem 2>/dev/null \
+          || echo /etc/ssl/cert.pem)"
+  if [ -f "$CERT" ]; then
+    cp "$CERT" "$ROOT/cacert.pem"
+    export SSL_CERT_FILE="$ROOT/cacert.pem"
+    export REQUESTS_CA_BUNDLE="$SSL_CERT_FILE"
+    export CURL_CA_BUNDLE="$SSL_CERT_FILE"
+    info "✓ CA 证书包就位（$(basename "$CERT")）"
+  else
+    warn "找不到 CA 证书包 —— pip 装依赖可能失败"
+  fi
+  local MINOS
+  MINOS=$(otool -l "$DLIB" 2>/dev/null | grep -A4 LC_BUILD_VERSION | awk '/minos/{print $2; exit}')
+  info "✓ python 3.12.10 就位（部署目标 minos ${MINOS:-?}）"
+  export PATH="$FW/Versions/3.12/bin:$PATH"
+  return 0
+}
+
+say "0/4 准备 Python"
+if ! prepare_python; then
+  warn "用系统 python3（$("$SHELL" -c 'command -v python3' 2>/dev/null)）—— 打包出来的 app 可能只能在较新的 macOS 上跑"
+fi
+
+# ══════════════════════════════════════════════════════════
 # 1. 取源码
 # ══════════════════════════════════════════════════════════
 if [ "$CHECK_ONLY" = "0" ]; then
@@ -169,6 +259,23 @@ info "✓ 没有本机路径（文本 + 二进制都查了）"
 # 4.2 签名
 codesign -v "$EX" 2>/dev/null || die "codesign -v 没过"
 info "✓ 签名自检通过"
+
+# 4.2b **打包进去的 Python 要求多新的 macOS** ——
+#   这是个很隐蔽的坑：Homebrew 的 Python 跟着当前 macOS 编，
+#   在 macOS 27 上编出来的 minos 是 27.0 → 这个 app 只有 macOS 27 能跑，
+#   但它自己写着「支持 macOS 11」。
+FW_BIN="$EX/Contents/Frameworks/Python.framework/Versions/Current/Python"
+if [ -f "$FW_BIN" ]; then
+  MINOS=$(otool -l "$FW_BIN" 2>/dev/null | grep -A4 LC_BUILD_VERSION | awk '/minos/{print $2; exit}')
+  MAJOR="${MINOS%%.*}"
+  info "打包进去的 Python 部署目标：minos ${MINOS}"
+  if [ -n "$MAJOR" ] && [ "$MAJOR" -gt 13 ]; then
+    die "打包进去的 Python 要 macOS ${MINOS} —— 这个 app 在旧 macOS 上跑不起来"
+  fi
+  info "✓ 在 macOS 11 以上都能跑"
+else
+  info "○ app 里没有 Python.framework（单文件模式？）"
+fi
 
 # 4.3 执行位
 NOTEXEC=""
