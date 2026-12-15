@@ -2,17 +2,18 @@
 # -*- coding: utf-8 -*-
 """建 Release + 传附件（本机没有 gh CLI，走 API）。
 
-⚠️ 两条踩过的坑：
+⚠️ 踩过的坑：
   1. GitHub 的附件上传接口**不接受中文文件名** ——
      percent-encoding → 它悄悄改名成 default.xxx；
      原始 UTF-8 → 422。所以附件名一律用 ASCII。
   2. 25 MB 的附件用 urllib 传会被**对端直接断开**
      （RemoteDisconnected）。改用 curl。
+  3. 上传 URL 的模板是 …/assets{?name,label}，光把 {} 截掉会 POST 到
+     一个没有文件名的地址 → 400。得自己拼 ?name=。
 """
 import hashlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 import urllib.error
@@ -53,15 +54,13 @@ def api(method, url, data=None):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with opener.open(r, timeout=120) as resp:
-            raw = resp.read()
-            return resp.status, json.loads(raw or b"{}")
+            return resp.status, json.loads(resp.read() or b"{}")
     except urllib.error.HTTPError as e:
         print(e.status, e.read().decode()[:800], file=sys.stderr)
         raise
 
 
 def curl_upload(url, path, name):
-    """用 curl 传 —— urllib 传大文件会被对端断连。"""
     url = f"{url}?name={urllib.parse.quote(name)}"
     cmd = ["curl", "-sS", "--fail-with-body", "-X", "POST",
            "-H", f"Authorization: Bearer {TOKEN}",
@@ -75,20 +74,21 @@ def curl_upload(url, path, name):
 
 
 SHA = sha256_of(ZIP)
-print(f"{ZIP} sha256 = {SHA}")
+MB = os.path.getsize(ZIP) // 1024 // 1024
+print(f"{ZIP}  {MB} MB  sha256 = {SHA}")
 
-NOTES = f"""## EPK数据库 1.0.0（macOS app 版）
+NOTES = """## EPK数据库 1.0.0（macOS app 版）
 
 **下载下来就是 app —— 不用装 Python，不用敲命令。**
 
 | 文件 | 说明 |
 |---|---|
-| `{ZIP}`（约 {MB} MB） | 解压得到 `EPK数据库.app` 和 `安装模型.command` |
+| `EPK-database.app.zip`（约 {MB} MB） | 解压得到 `EPK数据库.app` 和 `安装模型.command` |
 | `install-models.command` | 单独一份「安装模型.command」（不想下整个 zip 时用） |
 
 ### 三步装好
 
-1. 双击 `{ZIP}` 解压
+1. 双击 `EPK-database.app.zip` 解压
 2. 把 `EPK数据库.app` 拖进「应用程序」
 3. 双击打开
 
@@ -108,13 +108,13 @@ NOTES = f"""## EPK数据库 1.0.0（macOS app 版）
 
 ### 系统要求
 
-macOS 12 或更新，**Apple Silicon（M 系列）**。Intel Mac 请用
+macOS 11 Big Sur 或更新，**Apple Silicon（M 系列）**。Intel Mac 请用
 [源码仓](https://github.com/ZaneJin/EPK-media-search-open)自己打包。
 
 ### 校验
 
 ```
-{ZIP}
+EPK-database.app.zip
 sha256  {SHA}
 ```
 
@@ -124,7 +124,7 @@ sha256  {SHA}
 **InsightFace buffalo_l 上游声明仅限非商业研究用途，商用要另行授权**，
 其余（SigLIP / YOLOE / Whisper / silero-vad）商用没问题。
 完整清单见仓库里的 MODEL_LICENSES.md。
-"""
+""".replace("{MB}", str(MB)).replace("{SHA}", SHA)
 
 # 1. 同名的 release 先删掉重发
 try:
