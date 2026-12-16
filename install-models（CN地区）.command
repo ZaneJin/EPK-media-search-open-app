@@ -110,7 +110,10 @@ command -v curl >/dev/null 2>&1 || die "系统里没有 curl"
 
 # ⚠️ 源码包只有 853 KB，直连 codeload 约 27 秒 —— 不用镜像。
 #    （镜像对 codeload 的支持不稳定，没必要为 27 秒冒这个险。）
-curl -fsSL --retry 3 --connect-timeout 30 -o "$TARBALL" \
+# ⚠️ **必须 --http1.1** —— HTTP/2 抓 codeload 会撞
+#    `curl: (16) Error in the HTTP2 framing layer`（实测会随机出现）。
+curl -fsSL --http1.1 --retry 5 --retry-all-errors --retry-delay 3 \
+  --connect-timeout 30 -o "$TARBALL" \
   "https://codeload.github.com/ZaneJin/EPK-media-search-open/tar.gz/refs/tags/$SRC_REF" \
   || die "下载失败（连不上 GitHub？）"
 info "下载好了（$(du -h "$TARBALL" | cut -f1)）"

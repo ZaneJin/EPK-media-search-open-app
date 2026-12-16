@@ -75,7 +75,10 @@ mkdir -p "$SETUP_DIR"
 rm -rf "$SETUP_DIR"/EPK-media-search-open-* 2>/dev/null || true
 TARBALL="$SETUP_DIR/src.tar.gz"
 command -v curl >/dev/null 2>&1 || die "系统里没有 curl"
-curl -fsSL --retry 3 --connect-timeout 30 -o "$TARBALL" \
+# ⚠️ **必须 --http1.1** —— HTTP/2 抓 codeload 会撞
+#    `curl: (16) Error in the HTTP2 framing layer`（实测会随机出现）。
+curl -fsSL --http1.1 --retry 5 --retry-all-errors --retry-delay 3 \
+  --connect-timeout 30 -o "$TARBALL" \
   "https://codeload.github.com/ZaneJin/EPK-media-search-open/tar.gz/refs/tags/$SRC_REF" \
   || die "下载失败（连不上 GitHub？）—— 在国内的话请改用 CN 版脚本"
 info "下载好了（$(du -h "$TARBALL" | cut -f1)）"
