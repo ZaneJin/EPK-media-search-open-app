@@ -96,7 +96,10 @@ prepare_python() {
 
   mkdir -p "$ROOT/root"
   info "下载 python.org 的 3.12.10（macOS 11 起，45 MB）…"
-  curl -fsSL --http1.1 --retry 3 -o "$ROOT/py.pkg" "$URL" \
+  # ⚠️ --retry-all-errors —— 少了它，HTTP/2 那种瞬断不会重试，
+  #    直接退到系统 python3，打出来的 app 就只有 macOS 27 能跑。
+  curl -fsSL --http1.1 --retry 5 --retry-all-errors --retry-delay 3 \
+    -o "$ROOT/py.pkg" "$URL" \
     || { warn "下载失败 —— 退回系统 python3"; return 1; }
   pkgutil --expand-full "$ROOT/py.pkg" "$ROOT/expanded" >/dev/null 2>&1 \
     || { warn "解包失败 —— 退回系统 python3"; return 1; }
@@ -220,8 +223,16 @@ if [ "$CHECK_ONLY" = "0" ]; then
     cp "$REPO_DIR/$f" "$STAGE/$f"
     chmod 755 "$STAGE/$f"
   done
-  rm -f "$OUT_ZIP"
-  ( cd "$STAGE" && ditto -c -k . "$OUT_ZIP" )
+  rm -f "$OUT_ZIP.tmp"
+  # ⚠️ **--norsrc --noextattr** —— 不带这两个的话，ditto 会给每个文件都塞一个
+  #    `._xxx` 的 AppleDouble 伴生文件（资源叉的产物）。
+  #    Finder 双击解压会自己合并掉，但用户用第三方解压工具（快压 / 360 / WinRAR）
+  #    就会看到满屏 `._EPK数据库.app` 这种垃圾。
+  #
+  # ⚠️ **先写 .tmp，自检全过了再改名** —— 否则自检没过时，
+  #    仓库里会留下一个坏包（实测踩过：Python 部署目标不对时，
+  #    上一版好包被覆盖成坏的，人工也没察觉）。
+  ( cd "$STAGE" && ditto -c -k --norsrc --noextattr . "$OUT_ZIP.tmp" )
   REAL_MB=$(python3 -c "
 import os,sys
 t=0
@@ -230,8 +241,8 @@ for r,_d,fs in os.walk(sys.argv[1]):
         try: t+=os.path.getsize(os.path.join(r,n))
         except OSError: pass
 print(f'{t/1024/1024:.0f}')" "$STAGE/EPK数据库.app")
-  info "产物：EPK-database.app.zip（$(du -k "$OUT_ZIP" | cut -f1) KB，app 真实 ${REAL_MB} MB）"
-  info "sha256：$(shasum -a 256 "$OUT_ZIP" | cut -d' ' -f1)"
+  info "产物：EPK-database.app.zip（$(du -k "$OUT_ZIP.tmp" | cut -f1) KB，app 真实 ${REAL_MB} MB）"
+  info "sha256：$(shasum -a 256 "$OUT_ZIP.tmp" | cut -d' ' -f1)"
 else
   say "（--check-only）只自检现有的 zip"
   [ -f "$OUT_ZIP" ] || die "没有 ${OUT_ZIP} —— 先跑一次完整构建"
@@ -243,7 +254,9 @@ fi
 say "4/4 自检"
 CHECK="$WORK/check"
 mkdir -p "$CHECK"
-tar xzf "$OUT_ZIP" -C "$CHECK" 2>/dev/null || die "zip 解不开"
+CHECK_ZIP="$OUT_ZIP"
+[ -f "$OUT_ZIP.tmp" ] && CHECK_ZIP="$OUT_ZIP.tmp"
+tar xzf "$CHECK_ZIP" -C "$CHECK" 2>/dev/null || die "zip 解不开"
 EX="$CHECK/EPK数据库.app"
 CMD="$CHECK/install-models（非CN地区）.command"
 CMD_CN="$CHECK/install-models（CN地区）.command"
@@ -353,5 +366,11 @@ else
   info "○ 跳过了「全新机器启动一次」"
 fi
 
-say "✅ 好了：EPK-database.app.zip"
+# ⚠️ **自检全过了才把 .tmp 改成正式名字** ——
+#    前面任何一步 die 掉，仓库里的旧包都原封不动。
+if [ -f "$OUT_ZIP.tmp" ]; then
+  mv -f "$OUT_ZIP.tmp" "$OUT_ZIP"
+fi
+
+say "✅ 好了：EPK数据库.app.zip"
 info "上传它：仓库根 + Release 附件（各一份）"
