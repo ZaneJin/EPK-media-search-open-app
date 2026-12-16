@@ -62,7 +62,9 @@ def api(method, url, data=None):
 
 def curl_upload(url, path, name):
     url = f"{url}?name={urllib.parse.quote(name)}"
-    cmd = ["curl", "-sS", "--fail-with-body", "-X", "POST",
+    cmd = ["curl", "-sS", "--fail-with-body", "--http1.1", "--retry", "4",
+           "--retry-all-errors", "--retry-delay", "3",
+           "-X", "POST",
            "-H", f"Authorization: Bearer {TOKEN}",
            "-H", "Content-Type: application/octet-stream",
            "--data-binary", f"@{path}", url]
@@ -83,15 +85,27 @@ NOTES = """## EPK数据库 1.0.0（macOS app 版）
 
 | 文件 | 说明 |
 |---|---|
-| `EPK-database.app.zip`（约 {MB} MB） | 解压得到 `EPK数据库.app` 和 `安装模型.command` |
-| `install-models-intl.command` | 单独一份「安装模型（非CN地区）」 | 
-| `install-models-cn.command` | 单独一份「安装模型（CN地区）」 |
+| `EPK-database.app.zip`（约 {MB} MB） | 解压得到 `EPK数据库.app` 和两个 install-models 脚本 |
+| `install-models-intl.command` | 单独一份「install-models（非CN地区）.command」 |
+| `install-models-cn.command` | 单独一份「install-models（CN地区）.command」 |
 
 ### 三步装好
 
 1. 双击 `EPK-database.app.zip` 解压
 2. 把 `EPK数据库.app` 拖进「应用程序」
 3. 双击打开
+
+### 国内用户注意 ⚠️
+
+解压出来有两个模型安装脚本，**别用错**：
+
+| 你的网络 | 双击哪个 |
+|---|---|
+| **中国大陆** | `install-models（CN地区）.command` |
+| 港澳台 / 海外 / 有代理 | `install-models（非CN地区）.command` |
+
+国内直连 `huggingface.co` 和 `raw.githubusercontent.com` 是完全不通的（实测连接直接失败），
+CN 版会自动换镜像（hf-mirror / 清华源 / ghproxy）。
 
 ### macOS 拦了一下？
 
