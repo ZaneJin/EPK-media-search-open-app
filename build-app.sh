@@ -7,7 +7,7 @@
 #     ./build-app.sh --no-launch      # 自检时跳过「全新机器启动一次」
 #     SRC_REF=v1.0.0 ./build-app.sh   # 构建别的版本
 #
-# 产出：仓库根的 EPK-database.app.zip（app + 「安装模型.command」）
+# 产出：仓库根的 EPK-database.app.zip（app + 两个 install-models 脚本）
 #
 # ⚠️ **为什么一定要从「公开仓」构建，不能从开发仓构建** ——
 #    开发仓在 /Volumes/ 上，代码注释里有本机路径（/Users/<用户名>/…）。
@@ -206,7 +206,7 @@ if [ "$CHECK_ONLY" = "0" ]; then
   fi
   info "✓ 签名自检通过"
 
-  # 打包：**app 和「安装模型.command」放同一个 zip** ——
+  # 打包：**app 和两个 install-models 脚本放同一个 zip** ——
   # 这样用户只下一个文件就行，而且 zip 里的可执行位能保住
   # （单独从网页下载 .command 文件会丢可执行位，双击没反应）。
   # ⚠️ ditto 一次只能归档**一个**源，所以用「在暂存目录里归档 .」的办法：
@@ -214,8 +214,12 @@ if [ "$CHECK_ONLY" = "0" ]; then
   STAGE="$WORK/stage"
   mkdir -p "$STAGE"
   ditto "$APP" "$STAGE/EPK数据库.app"
-  cp "$REPO_DIR/安装模型.command" "$STAGE/安装模型.command"
-  chmod 755 "$STAGE/安装模型.command"
+  # ⚠️ **两个都要装** —— 国内和海外的下载源不一样（阶段64）。
+  #    文件名带中文，所以 Release 附件用 ASCII 名另传一份（见 release.py）。
+  for f in "install-models（非CN地区）.command" "install-models（CN地区）.command"; do
+    cp "$REPO_DIR/$f" "$STAGE/$f"
+    chmod 755 "$STAGE/$f"
+  done
   rm -f "$OUT_ZIP"
   ( cd "$STAGE" && ditto -c -k . "$OUT_ZIP" )
   REAL_MB=$(python3 -c "
@@ -241,7 +245,8 @@ CHECK="$WORK/check"
 mkdir -p "$CHECK"
 tar xzf "$OUT_ZIP" -C "$CHECK" 2>/dev/null || die "zip 解不开"
 EX="$CHECK/EPK数据库.app"
-CMD="$CHECK/安装模型.command"
+CMD="$CHECK/install-models（非CN地区）.command"
+CMD_CN="$CHECK/install-models（CN地区）.command"
 [ -d "$EX" ] || die "zip 里没有 EPK数据库.app"
 
 # 4.1 个人路径
@@ -279,7 +284,7 @@ fi
 
 # 4.3 执行位
 NOTEXEC=""
-for f in "$EX/Contents/MacOS/EPK数据库" "$CMD"; do
+for f in "$EX/Contents/MacOS/EPK数据库" "$CMD" "$CMD_CN"; do
   [ -x "$f" ] || NOTEXEC="${NOTEXEC} ${f}"
 done
 if [ -n "$NOTEXEC" ]; then die "这些文件不可执行：${NOTEXEC}"; fi

@@ -84,7 +84,8 @@ NOTES = """## EPK数据库 1.0.0（macOS app 版）
 | 文件 | 说明 |
 |---|---|
 | `EPK-database.app.zip`（约 {MB} MB） | 解压得到 `EPK数据库.app` 和 `安装模型.command` |
-| `install-models.command` | 单独一份「安装模型.command」（不想下整个 zip 时用） |
+| `install-models-intl.command` | 单独一份「安装模型（非CN地区）」 | 
+| `install-models-cn.command` | 单独一份「安装模型（CN地区）」 |
 
 ### 三步装好
 
@@ -101,7 +102,7 @@ NOTES = """## EPK数据库 1.0.0（macOS app 版）
 ### 哪些功能不用装东西
 
 - **搜文件名 / 搜路径** —— 装完就能用
-- **搜台词 / 看画面 / 搜人物** —— 要先跑一次「安装模型.command」（约 2.8 GB）
+- **搜台词 / 看画面 / 搜人物** —— 要先跑一次 install-models（**国内用 CN 那份**，约 6.7 GB）
 
 装完不用改配置，程序默认就找 `~/Library/Application Support/MiniMedia/`。
 装完**把 app 退出重开一次**就生效。
@@ -150,7 +151,8 @@ upload_url = rel["upload_url"].split("{")[0]
 # 3. 传附件（名字必须是 ASCII）
 for path, name in [
     (ZIP, ZIP),
-    ("安装模型.command", "install-models.command"),
+    ("install-models（非CN地区）.command", "install-models-intl.command"),
+    ("install-models（CN地区）.command", "install-models-cn.command"),
 ]:
     print(f"上传 {name}（{os.path.getsize(path)} 字节）…")
     out = curl_upload(upload_url, path, name)

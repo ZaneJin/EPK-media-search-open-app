@@ -32,6 +32,10 @@ macOS 桌面 app：下载即用的本地素材检索工具，搜台词、搜人�
   - [安装](#安装-1)
   - [macOS 说「无法验证开发者」怎么办](#macos-说无法验证开发者怎么办)
   - [装模型](#装模型)
+    - [先选对版本](#先选对版本)
+    - [怎么跑](#怎么跑)
+    - [要下多少、多久](#要下多少多久)
+    - [双击没反应？](#双击没反应)
 - [使用](#使用)
   - [第一次用：建一个项目](#第一次用一个项目)
   - [界面速览](#界面速览)
@@ -79,7 +83,7 @@ macOS 桌面 app：下载即用的本地素材检索工具，搜台词、搜人�
 |---|---|
 | 系统 | **macOS 11 Big Sur 或更新** |
 | 芯片 | **Apple Silicon（M 系列）** —— Intel Mac 用不了，见 [Intel Mac 怎么办](#intel-mac-怎么办) |
-| 磁盘 | app 约 48 MB；想用「看画面 / 搜台词 / 搜人物」再留 **10 GB** |
+| 磁盘 | app 约 48 MB；想用「看画面 / 搜台词 / 搜人物」再留 **15 GB**（模型约 6.7 GB） |
 | 网络 | 只有装模型的时候需要 |
 
 **功能依赖** —— 哪些功能要先装模型：
@@ -91,16 +95,20 @@ macOS 桌面 app：下载即用的本地素材检索工具，搜台词、搜人�
 | 看画面（画面里有什么） | 要 | 需要 SigLIP + YOLOE |
 | 搜人物（画面里有谁） | 要 | 额外需要人脸模型 |
 
+> 国内网络请用 **`install-models（CN地区）.command`**（会自动换镜像），
+> 详见[装模型](#装模型)。
+
 **「搜文件名」是唯一开箱即用的** —— 装完 app 就能用，不装任何东西。
 
 ### 下载
 
-去 **[Releases](https://github.com/ZaneJin/EPK-media-search-open-app/releases)** 下这两个文件：
+去 **[Releases](https://github.com/ZaneJin/EPK-media-search-open-app/releases)** 下这些文件：
 
 | 文件 | 大小 | 什么时候要 |
 |---|---|---|
-| `EPK-database.app.zip` | 约 22 MB | **必须** —— 里面是 app 和「安装模型.command」 |
-| `install-models.command` | 5 KB | 可选 —— 单独一份「安装模型.command」，不想下整个 zip 时用 |
+| `EPK-database.app.zip` | 约 22 MB | **必须** —— 里面是 app 和两个 install-models 脚本 |
+| `install-models-intl.command` | 5 KB | 可选 —— 单独一份「安装模型（非CN地区）」 |
+| `install-models-cn.command` | 5 KB | 可选 —— 单独一份「安装模型（CN地区）」 |
 
 仓库根目录里也有 `EPK-database.app.zip`，两边下哪个都行。
 
@@ -108,15 +116,17 @@ macOS 桌面 app：下载即用的本地素材检索工具，搜台词、搜人�
 > GitHub 的附件上传接口不接受中文文件名 —— 传中文会被它悄悄改名成
 > `default.xxx`（percent-encoding）或直接报 422（原始 UTF-8）。
 > 所以 zip 在仓库里叫 `EPK-database.app.zip`；
-> 但**解压出来的东西还是中文的**：`EPK数据库.app` 和 `安装模型.command`。
+> 但**解压出来的东西还是中文的**：`EPK数据库.app`、
+> `install-models（非CN地区）.command`、`install-models（CN地区）.command`。
 
 ### 安装
 
-1. **解压** —— 双击 `EPK-database.app.zip`，Finder 会展开成两个东西：
+1. **解压** —— 双击 `EPK-database.app.zip`，Finder 会展开成三个东西：
 
    ```
-   EPK数据库.app          ← 应用程序本体
-   安装模型.command        ← 给「看画面 / 搜台词 / 搜人物」装依赖用的（先不用管）
+   EPK数据库.app                  ← 应用程序本体
+   install-models（非CN地区）.command  ← 装模型用的（先不用管，见「装模型」）
+   install-models（CN地区）.command    ← 装模型用的（国内用这份）
    ```
 
 2. **拖进「应用程序」** —— 把 `EPK数据库.app` 拖到 Finder 左侧的「应用程序」图标上。
@@ -162,14 +172,40 @@ xattr -dr com.apple.quarantine "/Applications/EPK数据库.app"
 
 ### 装模型
 
-解压出来的 **`安装模型.command`**，双击就行。
-（单独从 Release 下的话，文件名叫 `install-models.command`，是同一个东西。）
+「看画面」「搜台词」「搜人物」三个功能要用机器学习模型，得先装一遍。
+**只有一个功能「搜文件名」是不用装的** —— 装完 app 就能用。
 
-它会：
+#### 先选对版本 ⚠️
+
+解压出来的有**两个** install-models 脚本，**别用错**：
+
+| 你的网络 | 用哪个 |
+|---|---|
+| **中国大陆** | `install-models（CN地区）.command` |
+| 港澳台 / 海外 / 公司有代理 | `install-models（非CN地区）.command` |
+
+**为什么分两个？** 国内直连 `huggingface.co` 和 `raw.githubusercontent.com`
+是**完全不通**的（实测连接直接失败），而模型基本都在这两个地方。
+用错版本的表现是：卡在下载上不动，或者下到一半断掉。
+
+CN 版会自动用上三个镜像：
+
+| 换掉的东西 | 换成 | 实测速度 |
+|---|---|---|
+| `huggingface.co` | `hf-mirror.com` | 405 KB/s（官方源：**不通**） |
+| `pypi.org` | 清华源 | 672 KB/s（官方源：43 KB/s） |
+| `github.com` 的文件 | `ghproxy.net` 镜像 | 直连只有 45 KB/s，慢到不可用 |
+
+> ⚠️ 这三个镜像都是**第三方服务**，哪天挂了脚本会自动退回直连；
+> 直连还不通的话，它会**明说哪个模型没装上**（不会像以前那样悄悄跳过）。
+
+#### 怎么跑
+
+双击对应的那个 `.command` 就行。它会：
 
 1. 检查有没有 Python 3.12（没有的话会告诉你怎么装）；
 2. 装三套独立的 Python 环境（视觉 / 语音 / 人脸）；
-3. 下载模型权重（约 2.8 GB）。
+3. 下载模型权重。
 
 装完的东西都在你自己的内置盘上：
 
@@ -183,15 +219,31 @@ xattr -dr com.apple.quarantine "/Applications/EPK数据库.app"
 
 **不用改任何配置** —— 程序默认就找这些位置。装完**把 app 退出重开一次**就生效。
 
-> ⏱ 时间：看网速，30 分钟 ~ 2 小时都正常。
+#### 要下多少、多久 ⚠️
 
-**双击没反应？**
+**约 6.7 GB**（不是 2.8 GB —— 那个数字是错的）。
+
+| 模型 | 大小 | 干什么用 | 国内直连要多久 |
+|---|---|---|---|
+| SigLIP | 4.5 GB | 「看画面」的语义检索 | 不通（走镜像约 3 小时） |
+| Whisper | 1.6 GB | 「搜台词」的语音转写 | 不通（走镜像约 65 分钟） |
+| buffalo_l | 288 MB | 「搜人物」的人脸聚类 | 约 1.5 小时 |
+| YOLOE + mobileclip | 332 MB | 「看画面」的目标检测 / 空镜判定 | 约 1.5 小时 |
+| silero-vad | 2.2 MB | 转写时的语音切段 | 不通（走镜像 1.5 分钟） |
+
+> ⏱ **建议整夜挂着下**。中途断了直接重跑就行 —— 已经装好的会跳过，
+> 不会重下。
+
+#### 双击没反应？
 
 多半是下载下来丢了「可执行」权限（macOS 上很常见）。
-打开「终端」，粘这一行：
+打开「终端」，粘这一行（把文件名换成对应那个）：
 
 ```bash
-bash ~/Downloads/安装模型.command
+# 国内
+bash ~/Downloads/install-models（CN地区）.command
+# 海外
+bash ~/Downloads/install-models（非CN地区）.command
 ```
 
 **关于人脸模型（buffalo_l）的许可**
@@ -384,7 +436,7 @@ app 启动时会在本机起一个 FastAPI 服务（`127.0.0.1`，端口从 8848
 ./build-app.sh          # 从公开仓的干净源码构建 + 打包 + 自检
 ```
 
-产出 `EPK-database.app.zip`（含 app 和「安装模型.command」）。
+产出 `EPK-database.app.zip`（含 app 和两个 install-models 脚本）。
 
 - 脚本会做 5 项自检：没有本机路径（文本 + 二进制都查）、签名有效、**打包进去的 Python 只要 macOS 11 以上**、
   可执行位在、能在全新 HOME 上起来。
