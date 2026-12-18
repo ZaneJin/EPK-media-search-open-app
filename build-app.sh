@@ -284,7 +284,12 @@ fi
 info "✓ 没有本机路径（文本 + 二进制都查了）"
 
 # 4.2 签名
-codesign -v "$EX" 2>/dev/null || die "codesign -v 没过"
+# ⚠️ **必须带 --strict --deep** ——
+#    光 `codesign -v` 只验「签名本身在不在」，不验「封印里的文件有没有被改过」。
+#    签名坏掉的 app 装到机器上，「用别的 app 打开」这类功能会被 macOS
+#    **直接拒掉**（-1743「未获得授权将 Apple 事件发送给…」），
+#    而且那个错报的是「没权限」，**不是**「签名无效」—— 极难查。
+codesign -v --strict --deep "$EX" 2>/dev/null || die "codesign -v --strict --deep 没过"
 info "✓ 签名自检通过"
 
 # 4.2b **打包进去的 Python 要求多新的 macOS** ——
