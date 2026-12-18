@@ -49,17 +49,22 @@ warn() { printf '\033[33m  ⚠️  %s\033[0m\n' "$*"; }
 die()  { printf '\033[31m❌ %s\033[0m\n' "$*" >&2; exit 1; }
 
 # ⚠️ **要查的是「烤进去的个人路径」** ——
-#    不是所有出现「电影特辑」的地方都要拦：代码注释里的举例名、
+#    不是所有出现具体名字的地方都要拦：代码注释里的举例、
 #    测试里用的临时目录名都没关系。真正要拦的是：
 #      · /Users/<具体用户名>/…   ← 别人的机器上会指错地方
 #      · /Volumes/<具体盘名>/…   ← 同上
 #    「/Users/」这种前缀不算（web/index.html 拿它缩短路径显示）。
-PERSONAL_RE='/Users/[A-Za-z0-9._-]+|/Volumes/示例盘|/Volumes/示例模型目录'
+#
+# ⚠️ **为什么用 scan-personal.py 而不是一行 grep** ——
+#    盘名可能带中文和空格（grep -E 的字符类在 C locale 下按字节算，
+#    中文根本匹配不对），而且「同一条命中里既有安全盘名又有个人盘名」
+#    的情况必须**逐个匹配**判断，不能整行排除。
+#    那个脚本还带一份「已知是上游第三方库自带的构建用户」白名单 ——
+#    CPython / Pillow 自带的 CI 用户名不是我们的信息。
+PERSONAL_RE='/Users/[A-Za-z0-9._-]+|/Volumes/[A-Za-z0-9._-]+'
 scan_personal() {   # $1 = 目录
-  grep -rlE "$PERSONAL_RE" "$1" \
-    --include="*.py" --include="*.html" --include="*.sh" \
-    --include="*.json" --include="*.md" 2>/dev/null \
-    | grep -v "/tests/" || true
+  python3 "$REPO_DIR/scan-personal.py" "$1" 2>&1 \
+    | grep -v '^✓ 没有个人路径$' || true
 }
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/epk-app-release.XXXXXX")"
@@ -269,7 +274,11 @@ if [ -n "$BAD" ]; then
   die "发行版里有本机路径 —— 不能发"
 fi
 # 二进制里也查一遍（编译后的 .pyc 和冻结代码同样会带进去）
-if grep -aqE "$PERSONAL_RE" "$EX/Contents/MacOS/EPK数据库" 2>/dev/null; then
+# ⚠️ **用同一个扫描器查，不要另写一条 grep** ——
+#    两条规则的「安全名单」必须一致，否则一条放过、另一条拦，
+#    自检就会时灵时不灵。
+if ! python3 "$REPO_DIR/scan-personal.py" --binary \
+      "$EX/Contents/MacOS/EPK数据库" >/dev/null 2>&1; then
   die "二进制里有本机路径"
 fi
 info "✓ 没有本机路径（文本 + 二进制都查了）"
