@@ -45,6 +45,7 @@ macOS 桌面 app：下载即用的本地素材检索工具，搜台词、搜人�
 - [Intel Mac 怎么办](#intel-mac-怎么办)
 - [已知问题](#已知问题)
 - [API](#api)
+- [这个版本有什么变化](#这个版本有什么变化)
 - [维护者](#维护者)
 - [致谢](#致谢)
 - [贡献](#贡献)
@@ -402,6 +403,17 @@ app 启动时会在本机起一个 FastAPI 服务（`127.0.0.1`，端口从 8848
 
 打开 `http://127.0.0.1:<端口>/docs` 能看到全部接口的 OpenAPI 文档，可以直接点着试。
 接口清单和参数含义跟源码仓一样（88 个端点）。
+
+---
+
+## 这个版本有什么变化
+
+想看「装上之后多了什么、少踩什么坑」，去源码仓的
+**[CHANGELOG.md](https://github.com/ZaneJin/EPK-media-search-open/blob/main/CHANGELOG.md)**；
+想看「当初为什么这么设计」，去
+**[docs/decisions/](https://github.com/ZaneJin/EPK-media-search-open/tree/main/docs/decisions/)**。
+
+本仓只放**打包好的成品**和安装脚本，源码和开发记录都在源码仓。
 
 ---
 
