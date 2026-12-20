@@ -29,7 +29,7 @@ cd "$(dirname "$0")"
 REPO_DIR="$(pwd -P)"   # ⚠️ 第 2 步会 cd 到别处 —— 先记住自己在哪
 
 SRC_REPO="${SRC_REPO:-https://github.com/ZaneJin/EPK-media-search-open.git}"
-SRC_REF="${SRC_REF:-v1.1.1}"
+SRC_REF="${SRC_REF:-v1.1.2}"
 OUT_ZIP="$PWD/EPK-database.app.zip"
 DO_LAUNCH=1
 CHECK_ONLY=0
