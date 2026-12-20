@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 
 REPO = "ZaneJin/EPK-media-search-open-app"
-TAG = "v1.0.0"
+TAG = "v1.1.0"
 API = f"https://api.github.com/repos/{REPO}"
 ZIP = "EPK-database.app.zip"
 
@@ -79,7 +79,7 @@ SHA = sha256_of(ZIP)
 MB = os.path.getsize(ZIP) // 1024 // 1024
 print(f"{ZIP}  {MB} MB  sha256 = {SHA}")
 
-NOTES = """## EPK数据库 1.0.0（macOS app 版）
+NOTES = """## EPK数据库 1.1.0（macOS app 版）
 
 **下载下来就是 app —— 不用装 Python，不用敲命令。**
 
@@ -88,6 +88,16 @@ NOTES = """## EPK数据库 1.0.0（macOS app 版）
 | `EPK-database.app.zip`（约 {MB} MB） | 解压得到 `EPK数据库.app` 和两个 install-models 脚本 |
 | `install-models-intl.command` | 单独一份「install-models（非CN地区）.command」 |
 | `install-models-cn.command` | 单独一份「install-models（CN地区）.command」 |
+
+### 1.1.0 新增
+
+- **搜索埋点**：程序自己记「哪个词搜不到、每次搜多久」，设置面板之外
+  可以用命令行 `usage` 或 `GET /api/usage-stats` 看零结果率和零结果词排行。
+- **评测集**：命令行 `evalset` —— 把「查询 → 应该搜到哪个素材」写成固定考卷，
+  改检索前后各跑一遍；有退步退出码 1。
+- **BadCase 归因**：每一行结果旁边多了个「这条不对」按钮 ——
+  点了选一个原因类别（7 类），攒够能看出「哪类错最多」，
+  可以一键回流进评测集当考卷。
 
 ### 三步装好
 
@@ -154,7 +164,7 @@ except urllib.error.HTTPError as e:
 st, rel = api("POST", f"{API}/releases", {
     "tag_name": TAG,
     "target_commitish": "main",
-    "name": "EPK数据库 1.0.0（macOS app 版）",
+    "name": "EPK数据库 1.1.0（macOS app 版）",
     "body": NOTES,
     "draft": False,
     "prerelease": False,
