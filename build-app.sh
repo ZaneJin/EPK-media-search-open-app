@@ -5,7 +5,7 @@
 #     ./build-app.sh                  # 构建 + 打包 + 自检
 #     ./build-app.sh --check-only     # 只自检已有的 zip（不重新构建）
 #     ./build-app.sh --no-launch      # 自检时跳过「全新机器启动一次」
-#     SRC_REF=v1.0.0 ./build-app.sh   # 构建别的版本
+#     SRC_REF=v1.0.0 ./build-app.sh   # 构建别的版本（默认最近的 tag）
 #
 # 产出：仓库根的 EPK-database.app.zip（app + 两个 install-models 脚本）
 #
@@ -29,7 +29,7 @@ cd "$(dirname "$0")"
 REPO_DIR="$(pwd -P)"   # ⚠️ 第 2 步会 cd 到别处 —— 先记住自己在哪
 
 SRC_REPO="${SRC_REPO:-https://github.com/ZaneJin/EPK-media-search-open.git}"
-SRC_REF="${SRC_REF:-v1.0.0}"
+SRC_REF="${SRC_REF:-v1.1.0}"
 OUT_ZIP="$PWD/EPK-database.app.zip"
 DO_LAUNCH=1
 CHECK_ONLY=0
