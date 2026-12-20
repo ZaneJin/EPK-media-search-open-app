@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 
 REPO = "ZaneJin/EPK-media-search-open-app"
-TAG = "v1.1.0"
+TAG = "v1.1.1"
 API = f"https://api.github.com/repos/{REPO}"
 ZIP = "EPK-database.app.zip"
 
@@ -79,7 +79,7 @@ SHA = sha256_of(ZIP)
 MB = os.path.getsize(ZIP) // 1024 // 1024
 print(f"{ZIP}  {MB} MB  sha256 = {SHA}")
 
-NOTES = """## EPK数据库 1.1.0（macOS app 版）
+NOTES = """## EPK数据库 1.1.1（macOS app 版）
 
 **下载下来就是 app —— 不用装 Python，不用敲命令。**
 
@@ -89,15 +89,18 @@ NOTES = """## EPK数据库 1.1.0（macOS app 版）
 | `install-models-intl.command` | 单独一份「install-models（非CN地区）.command」 |
 | `install-models-cn.command` | 单独一份「install-models（CN地区）.command」 |
 
-### 1.1.0 新增
+### 1.1.1 改了什么
 
-- **搜索埋点**：程序自己记「哪个词搜不到、每次搜多久」，设置面板之外
-  可以用命令行 `usage` 或 `GET /api/usage-stats` 看零结果率和零结果词排行。
-- **评测集**：命令行 `evalset` —— 把「查询 → 应该搜到哪个素材」写成固定考卷，
-  改检索前后各跑一遍；有退步退出码 1。
-- **BadCase 归因**：每一行结果旁边多了个「这条不对」按钮 ——
-  点了选一个原因类别（7 类），攒够能看出「哪类错最多」，
-  可以一键回流进评测集当考卷。
+- **「这条不对」按钮挪到每一行结果框的右上角**：改成跟「点开看详情」一样的灰字，
+  文字右边带个 ✕，不再挤在「在访达中显示」旁边。
+- **「搜人物」也能记 BadCase 了**（按人物搜 / 簇内 / 「其他」三种视图都有）。
+- **点完「记下来」会刷新当前结果并移除那一行**，计数行跟着减 1；
+  只记在当前页面里（刷新浏览器恢复），不改检索结果。
+- **弹窗的原因类别按板块区分**：
+  - 搜台词：素材没进库 / 没转写、在错的模式里搜了、文本层面错了、其他
+  - 看画面：素材没进库 / 没算向量、在错的模式里搜了、语义没对上、
+    关键画面没被抽到帧、其他
+- 打包签名前先清掉 `.app` 里的 `._*` 垃圾文件，签名不会再因此失效。
 
 ### 三步装好
 
@@ -164,7 +167,7 @@ except urllib.error.HTTPError as e:
 st, rel = api("POST", f"{API}/releases", {
     "tag_name": TAG,
     "target_commitish": "main",
-    "name": "EPK数据库 1.1.0（macOS app 版）",
+    "name": "EPK数据库 1.1.1（macOS app 版）",
     "body": NOTES,
     "draft": False,
     "prerelease": False,
