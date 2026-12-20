@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 
 REPO = "ZaneJin/EPK-media-search-open-app"
-TAG = "v1.1.2"
+TAG = "v1.1.3"
 API = f"https://api.github.com/repos/{REPO}"
 ZIP = "EPK-database.app.zip"
 
@@ -79,7 +79,7 @@ SHA = sha256_of(ZIP)
 MB = os.path.getsize(ZIP) // 1024 // 1024
 print(f"{ZIP}  {MB} MB  sha256 = {SHA}")
 
-NOTES = """## EPK数据库 1.1.2（macOS app 版）
+NOTES = """## EPK数据库 1.1.3（macOS app 版）
 
 **下载下来就是 app —— 不用装 Python，不用敲命令。**
 
@@ -89,12 +89,20 @@ NOTES = """## EPK数据库 1.1.2（macOS app 版）
 | `install-models-intl.command` | 单独一份「install-models（非CN地区）.command」 |
 | `install-models-cn.command` | 单独一份「install-models（CN地区）.command」 |
 
+### 1.1.3 改了什么
+
+- **记完「这条不对 ✕」刷新结果时不再弹搜索历史下拉**：
+  「看画面 → 搜画面内容」刷新结果时会把焦点放回搜索框，
+  输入框一获得焦点就把「最近搜过 / 常用」下拉展开盖在结果上。
+  现在记完 BadCase 的刷新不抢焦点，提交成功后也先收起历史下拉；
+  输入框里原来的搜索词照常保留。
+
 ### 1.1.2 修了什么
 
 - **新版 app 里还显示旧界面（新按钮「就是没有」）**：macOS 窗口用的 WebKit
   会把首页 HTML 缓存在磁盘上十几个小时，换了新版本 app 还是读到旧页面。
   现在首页响应禁止缓存（`Cache-Control: no-store`），窗口地址也带版本号
-  （`?v=1.1.2`），不会再命中旧缓存。
+  （`?v=1.1.3`），不会再命中旧缓存。
 
 ### 1.1.1 改了什么
 
@@ -174,7 +182,7 @@ except urllib.error.HTTPError as e:
 st, rel = api("POST", f"{API}/releases", {
     "tag_name": TAG,
     "target_commitish": "main",
-    "name": "EPK数据库 1.1.2（macOS app 版）",
+    "name": "EPK数据库 1.1.3（macOS app 版）",
     "body": NOTES,
     "draft": False,
     "prerelease": False,
