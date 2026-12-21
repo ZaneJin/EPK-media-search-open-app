@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 
 REPO = "ZaneJin/EPK-media-search-open-app"
-TAG = "v1.1.3"
+TAG = "v1.1.4"
 API = f"https://api.github.com/repos/{REPO}"
 ZIP = "EPK-database.app.zip"
 
@@ -79,7 +79,7 @@ SHA = sha256_of(ZIP)
 MB = os.path.getsize(ZIP) // 1024 // 1024
 print(f"{ZIP}  {MB} MB  sha256 = {SHA}")
 
-NOTES = """## EPK数据库 1.1.3（macOS app 版）
+NOTES = """## EPK数据库 1.1.4（macOS app 版）
 
 **下载下来就是 app —— 不用装 Python，不用敲命令。**
 
@@ -88,6 +88,15 @@ NOTES = """## EPK数据库 1.1.3（macOS app 版）
 | `EPK-database.app.zip`（约 {MB} MB） | 解压得到 `EPK数据库.app` 和两个 install-models 脚本 |
 | `install-models-intl.command` | 单独一份「install-models（非CN地区）.command」 |
 | `install-models-cn.command` | 单独一份「install-models（CN地区）.command」 |
+
+### 1.1.4 改了什么
+
+- **「搜台词 → 搜说过的内容」结果按素材顺序分组**：
+  原来按相关度排，同一个素材的几句会被别的素材隔开。现在按素材的原始顺序
+  （库里扫描/文件夹顺序）排，同一个素材命中的句子按时间先后连着列完再进下一个素材。
+- **「搜台词」里的「这条不对 ✕」记完不再把那行删掉**：
+  提交后照常刷新结果，但这一行保留、计数不变（后续要加「用户提交正确转写
+  替换模型转写」）。看画面板块（搜文件名 / 搜画面内容 / 搜人物）仍按以前一样记完移除。
 
 ### 1.1.3 改了什么
 
@@ -182,7 +191,7 @@ except urllib.error.HTTPError as e:
 st, rel = api("POST", f"{API}/releases", {
     "tag_name": TAG,
     "target_commitish": "main",
-    "name": "EPK数据库 1.1.3（macOS app 版）",
+    "name": "EPK数据库 1.1.4（macOS app 版）",
     "body": NOTES,
     "draft": False,
     "prerelease": False,
