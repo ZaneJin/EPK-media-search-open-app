@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 
 REPO = "ZaneJin/EPK-media-search-open-app"
-TAG = "v1.1.5"
+TAG = "v1.1.6"
 API = f"https://api.github.com/repos/{REPO}"
 ZIP = "EPK-database.app.zip"
 
@@ -79,7 +79,7 @@ SHA = sha256_of(ZIP)
 MB = os.path.getsize(ZIP) // 1024 // 1024
 print(f"{ZIP}  {MB} MB  sha256 = {SHA}")
 
-NOTES = """## EPK数据库 1.1.5（macOS app 版）
+NOTES = """## EPK数据库 1.1.6（macOS app 版）
 
 **下载下来就是 app —— 不用装 Python，不用敲命令。**
 
@@ -88,6 +88,12 @@ NOTES = """## EPK数据库 1.1.5（macOS app 版）
 | `EPK-database.app.zip`（约 {MB} MB） | 解压得到 `EPK数据库.app` 和两个 install-models 脚本 |
 | `install-models-intl.command` | 单独一份「install-models（非CN地区）.command」 |
 | `install-models-cn.command` | 单独一份「install-models（CN地区）.command」 |
+
+### 1.1.6 修了什么
+
+- **「搜人物」的搜索现在会写进使用统计（埋点）**：点人名搜索时以前统计里拿不到
+  查询词，「搜人物」的搜索一条都没记进事件流。现在会按人名记（「其他」视图记「其他」、
+  旧簇记簇号）——「搜人物」的搜索次数、零结果、BadCase 入口都能看见了。
 
 ### 1.1.5 修了什么
 
@@ -198,7 +204,7 @@ except urllib.error.HTTPError as e:
 st, rel = api("POST", f"{API}/releases", {
     "tag_name": TAG,
     "target_commitish": "main",
-    "name": "EPK数据库 1.1.5（macOS app 版）",
+    "name": "EPK数据库 1.1.6（macOS app 版）",
     "body": NOTES,
     "draft": False,
     "prerelease": False,
