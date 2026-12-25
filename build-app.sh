@@ -29,7 +29,7 @@ cd "$(dirname "$0")"
 REPO_DIR="$(pwd -P)"   # ⚠️ 第 2 步会 cd 到别处 —— 先记住自己在哪
 
 SRC_REPO="${SRC_REPO:-https://github.com/ZaneJin/EPK-media-search-open.git}"
-SRC_REF="${SRC_REF:-v1.1.7}"
+SRC_REF="${SRC_REF:-v1.1.8}"
 OUT_ZIP="$PWD/EPK-database.app.zip"
 DO_LAUNCH=1
 CHECK_ONLY=0
@@ -316,6 +316,18 @@ for f in "$EX/Contents/MacOS/EPK数据库" "$CMD" "$CMD_CN"; do
 done
 if [ -n "$NOTEXEC" ]; then die "这些文件不可执行：${NOTEXEC}"; fi
 info "✓ 可执行位都在"
+
+# 4.3b **_vendor/ 一定要在包里** ——
+#   `_vendor/clip/__init__.py` 是 ultralytics 要的 clip 兼容层，
+#   vision_pipeline.ensure_clip_shim() 每次从**源码目录**读它再拷进 vision venv。
+#   漏了的话打包版里「看画面 → 检测空镜」整批失败，报「装不上 clip 兼容层」。
+#   （真坏过一版：--add-data 加了，但源码没拷进 $BUILD_SRC。）
+#   PyInstaller 把数据文件放在 Contents/Resources/，
+#   再在 Contents/Frameworks/ 里建同名符号链接（sys._MEIPASS 指那儿）。
+if [ ! -f "$EX/Contents/Resources/_vendor/clip/__init__.py" ]; then
+  die "app 里没有 _vendor/clip/__init__.py —— 打包版「检测空镜」会整批失败"
+fi
+info "✓ clip 兼容层（_vendor/）在包里"
 
 # 4.4 全新机器启动一次（假 HOME）
 if [ "$DO_LAUNCH" = "1" ]; then

@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 
 REPO = "ZaneJin/EPK-media-search-open-app"
-TAG = "v1.1.7"
+TAG = "v1.1.8"
 API = f"https://api.github.com/repos/{REPO}"
 ZIP = "EPK-database.app.zip"
 
@@ -79,7 +79,7 @@ SHA = sha256_of(ZIP)
 MB = os.path.getsize(ZIP) // 1024 // 1024
 print(f"{ZIP}  {MB} MB  sha256 = {SHA}")
 
-NOTES = """## EPK数据库 1.1.7（macOS app 版）
+NOTES = """## EPK数据库 1.1.8（macOS app 版）
 
 **下载下来就是 app —— 不用装 Python，不用敲命令。**
 
@@ -88,6 +88,33 @@ NOTES = """## EPK数据库 1.1.7（macOS app 版）
 | `EPK-database.app.zip`（约 {MB} MB） | 解压得到 `EPK数据库.app` 和两个 install-models 脚本 |
 | `install-models-intl.command` | 单独一份「install-models（非CN地区）.command」 |
 | `install-models-cn.command` | 单独一份「install-models（CN地区）.command」 |
+
+### 1.1.8 修了什么
+
+- **页面重载后，正在跑的任务「不见了」**：macOS 内存压力大的时候，
+  窗口里的网页渲染进程会被系统杀掉，页面**自动重新加载** ——
+  后台的任务还在跑，但进度条直接消失，按钮回到「能再点一次」的样子。
+  用户看着像任务死了，说不定又点出一个新任务（两个任务抢同一个库）。
+  现在页面一加载就把**正在跑**的任务整套接回去：进度条、进度文字、
+  「暂停 / 取消」按钮、任务按钮的禁用状态。任务跑完之后照样收尾。
+- **打包版 app 里「看画面 → 检测空镜」整批失败**（报「装不上 clip 兼容层」）：
+  打包时漏了 `_vendor/` 目录。现在一起打进 app。
+- **「新增人物」传完照片不用再点一次「创建并归类」**：名字填好、照片选好，
+  选完最后一张就直接上传并归类。
+- **删参考照片时，正在加载的那张缩略图偶尔会裂掉**：
+  服务端发图片的顺序有缝 —— 先记下文件大小、再发响应头、**之后**才开文件；
+  这中间用户把照片删了，头已经发出去了、正文却是 0 字节。
+  现在改成**先把文件打开再记大小**：文件被删了也已经打开的句柄照样能读完，
+  图片一定是完整的。缩略图那个接口也一样修了。
+
+### 1.1.8 改了什么
+
+- **「看画面」三个任务的进度文字改成跟进度条同一个口径**：
+  「本轮已检测 N / M 个视频 · 还剩 Z 个没检测 ·（空镜 X 个 · 含人物 Y 个）」——
+  括号里是**这次新检测出来的**数。以前写的是项目累计，
+  整项目重跑时显示「248 / 248」看着像已经做完了。
+- **进度文字不再被截断**：进度条拉满标题和文字之间的空间，
+  统计文字按内容宽度贴着右边的「暂停」按钮放，放不下就换行。
 
 ### 1.1.7 修了什么
 
@@ -211,7 +238,7 @@ except urllib.error.HTTPError as e:
 st, rel = api("POST", f"{API}/releases", {
     "tag_name": TAG,
     "target_commitish": "main",
-    "name": "EPK数据库 1.1.7（macOS app 版）",
+    "name": "EPK数据库 1.1.8（macOS app 版）",
     "body": NOTES,
     "draft": False,
     "prerelease": False,
