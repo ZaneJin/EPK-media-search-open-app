@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 
 REPO = "ZaneJin/EPK-media-search-open-app"
-TAG = "v1.1.8"
+TAG = "v1.1.9"
 API = f"https://api.github.com/repos/{REPO}"
 ZIP = "EPK-database.app.zip"
 
@@ -79,7 +79,7 @@ SHA = sha256_of(ZIP)
 MB = os.path.getsize(ZIP) // 1024 // 1024
 print(f"{ZIP}  {MB} MB  sha256 = {SHA}")
 
-NOTES = """## EPK数据库 1.1.8（macOS app 版）
+NOTES = """## EPK数据库 1.1.9（macOS app 版）
 
 **下载下来就是 app —— 不用装 Python，不用敲命令。**
 
@@ -88,6 +88,14 @@ NOTES = """## EPK数据库 1.1.8（macOS app 版）
 | `EPK-database.app.zip`（约 {MB} MB） | 解压得到 `EPK数据库.app` 和两个 install-models 脚本 |
 | `install-models-intl.command` | 单独一份「install-models（非CN地区）.command」 |
 | `install-models-cn.command` | 单独一份「install-models（CN地区）.command」 |
+
+### 1.1.9 改了什么
+
+- **源码里的一句示例台词换成了通用词**：那句话是从真实素材的转写结果里拿的，
+  用在代码注释、文档示例和转写相关测试里。现在换成同类的通用词 ——
+  **功能一行没变**（简繁转换、2-gram 切词、AND 语义、短语匹配的行为完全一样），
+  只是不再带着公司素材的原文。
+- 本次发布**没有任何功能改动**，可以直接从 1.1.8 升上来。
 
 ### 1.1.8 修了什么
 
@@ -238,7 +246,7 @@ except urllib.error.HTTPError as e:
 st, rel = api("POST", f"{API}/releases", {
     "tag_name": TAG,
     "target_commitish": "main",
-    "name": "EPK数据库 1.1.8（macOS app 版）",
+    "name": "EPK数据库 1.1.9（macOS app 版）",
     "body": NOTES,
     "draft": False,
     "prerelease": False,
