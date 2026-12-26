@@ -6,12 +6,16 @@
 #     ./build-app.sh --check-only     # 只自检已有的 zip（不重新构建）
 #     ./build-app.sh --no-launch      # 自检时跳过「全新机器启动一次」
 #     SRC_REF=v1.0.0 ./build-app.sh   # 构建别的版本（默认最近的 tag）
+#     SRC_DIR=/path/to/src ./build-app.sh   # 从本地源码目录构建（不给源码的人用这个）
 #
 # 产出：仓库根的 EPK-database.app.zip（app + 两个 install-models 脚本）
 #
-# ⚠️ **为什么一定要从「公开仓」构建，不能从开发仓构建** ——
-#    开发仓在 /Volumes/ 上，代码注释里有本机路径（/Users/<用户名>/…）。
-#    发行版里**一个字都不能带**，所以这里 clone 的是公开仓的干净源码。
+# ⚠️ **为什么一定要从「干净副本」构建，不能从开发目录构建** ——
+#    开发目录在 /Volumes/ 上，代码注释里有本机路径（/Users/<用户名>/…）。
+#    发行版里**一个字都不能带**，所以这里用的是一份干净的副本。
+#    两种拿法：
+#      · SRC_REPO=...  从 git 仓库 clone（维护者用；公开/私有仓都行）
+#      · SRC_DIR=...   直接用本地已有的干净源码目录（拿到源码的人用）
 #
 # ⚠️ **为什么构建完要重新签名** ——
 #    build_app.sh 在 PyInstaller 打包**之后**用 PlistBuddy 改 Info.plist
@@ -30,6 +34,7 @@ REPO_DIR="$(pwd -P)"   # ⚠️ 第 2 步会 cd 到别处 —— 先记住自己
 
 SRC_REPO="${SRC_REPO:-https://github.com/ZaneJin/EPK-media-search-open.git}"
 SRC_REF="${SRC_REF:-v1.1.8}"
+SRC_DIR="${SRC_DIR:-}"
 OUT_ZIP="$PWD/EPK-database.app.zip"
 DO_LAUNCH=1
 CHECK_ONLY=0
@@ -168,10 +173,20 @@ fi
 # 1. 取源码
 # ══════════════════════════════════════════════════════════
 if [ "$CHECK_ONLY" = "0" ]; then
-  say "1/4 取源码：${SRC_REPO} @ ${SRC_REF}"
-  git clone --quiet --depth 1 --branch "$SRC_REF" "$SRC_REPO" "$WORK/src" \
-    || die "克隆失败（tag ${SRC_REF} 存在吗？）"
-  SRC_SHA="$(git -C "$WORK/src" rev-parse HEAD)"
+  if [ -n "$SRC_DIR" ]; then
+    say "1/4 取源码：本地目录 ${SRC_DIR}"
+    [ -d "$SRC_DIR" ] || die "SRC_DIR 不存在：${SRC_DIR}"
+    mkdir -p "$WORK/src"
+    # 排除 .git 和 macOS 的 ._ 伴生文件（exFAT 盘上到处都是）
+    (cd "$SRC_DIR" && tar --exclude='.git' --exclude='._*' -cf - .) | (cd "$WORK/src" && tar -xf -)
+    SRC_SHA="（本地目录，非 git 仓库）"
+  else
+    say "1/4 取源码：${SRC_REPO} @ ${SRC_REF}"
+    # GIT_TERMINAL_PROMPT=0：私有仓库没凭据时**直接失败**，而不是卡在要密码的提示上
+    GIT_TERMINAL_PROMPT=0 git clone --quiet --depth 1 --branch "$SRC_REF" "$SRC_REPO" "$WORK/src" \
+      || die "克隆失败（tag ${SRC_REF} 存在吗？仓库是私有的吗？拿不到源码的话，见 README 的「获取源码」，或用 SRC_DIR=/你的源码目录）"
+    SRC_SHA="$(git -C "$WORK/src" rev-parse HEAD)"
+  fi
   info "commit：${SRC_SHA:0:12}"
   info "代码干净度自查："
   HITS="$(scan_personal "$WORK/src" | head -5)"
